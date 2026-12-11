@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function listPath(l) { return /databases/$(db)/documents/lists/$(l); }
+    function isOwner(l) { return signedIn() && get(listPath(l)).data.ownerUid == request.auth.uid; }
+    function isMember(l) { return isOwner(l) || (signedIn() && exists(/databases/$(db)/documents/lists/$(l)/members/$(request.auth.uid))); }
+    function validItem(d) {
+      return d.keys().hasOnly(['name','qty','done','order','section'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        && d.qty is string && d.qty.size() <= 20
+        && d.done is bool && d.order is number
+        && d.get('section', false) is bool;
+    }
+
+    // Índice "minhas listas" de cada conta: só a própria conta lê e escreve.
+    match /users/{u}/lists/{l} {
+      allow read, delete: if signedIn() && request.auth.uid == u;
+      allow create, update: if signedIn() && request.auth.uid == u && l.size() <= 40
+        && request.resource.data.keys().hasOnly(['name','addedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+    }
+
+    match /lists/{l} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['name','ownerUid','createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+      allow read: if isMember(l);
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.name.size() <= 80;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      match /items/{i} {
+        allow read, delete: if isMember(l);
+        allow create, update: if isMember(l) && validItem(request.resource.data);
+      }
+
+      // Quem entra prova que conhece um convite (token secreto) válido.
+      match /members/{u} {
+        allow read: if isMember(l);
+        allow create: if signedIn() && u == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name','token','joinedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 40
+          && request.resource.data.token is string
+          && exists(/databases/$(db)/documents/lists/$(l)/invites/$(request.resource.data.token));
+        allow delete: if isOwner(l) || (signedIn() && u == request.auth.uid);
+      }
+
+      // Convite: só lê quem já sabe o token (get); só o dono lista/cria/revoga.
+      match /invites/{t} {
+        allow get: if signedIn();
+        allow list: if isOwner(l);
+        allow create: if isOwner(l) && request.resource.data.keys().hasOnly(['createdAt']);
+        allow delete: if isOwner(l);
+      }
+    }
+  }
+}

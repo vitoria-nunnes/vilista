@@ -1,0 +1,30 @@
+# Configuração do seu projeto Firebase (cada pessoa cria a sua a partir do .example)
+public/firebase-config.js
+.firebaserc
+
+# Cache e logs do Firebase CLI / emuladores
+.firebase/
+*.log
+firebase-debug.log*
+firestore-debug.log
+ui-debug.log
+
+# Segredos e credenciais (nunca suba)
+.env
+.env.*
+*.pem
+*.key
+serviceAccount*.json
+*-firebase-adminsdk-*.json
+google-services.json
+GoogleService-Info.plist
+
+# Dependências e builds
+node_modules/
+dist/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

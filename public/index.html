@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lista de Mercado</title>
+<style>
+:root{--paper:#fbfcfe;--ink:#1f3a6b;--rule:#c9d8ee;--margin:#e08a8a;--mut:#7f8fa8;--bg:#e9edf3}
+@media(prefers-color-scheme:dark){:root{--paper:#1b2230;--ink:#dbe6ff;--rule:#2c3a52;--margin:#8a4a55;--mut:#7f8fa8;--bg:#10141c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.45 "Segoe Print","Bradley Hand","Comic Sans MS",cursive,system-ui}
+main{max-width:560px;min-height:100vh;margin:0 auto;padding:18px 16px 40px 56px;background:var(--paper);border-left:2px solid var(--margin);box-shadow:0 0 24px #0002;position:relative}
+h1{font-size:1.6rem;margin:.2em 0 .4em}
+h3{margin:1.4em 0 .3em}
+a{color:inherit}
+button{font:inherit;font-size:.8em;color:inherit;background:none;border:1px solid var(--rule);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input{font:inherit;color:inherit;background:transparent;border:0;border-bottom:2px solid var(--rule);padding:4px 2px;min-width:0}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;min-height:46px;border-bottom:1px solid var(--rule);cursor:pointer}
+li .n{flex:1;overflow-wrap:anywhere}
+li.done .n,li.done .q{text-decoration:line-through;text-decoration-thickness:2px;color:var(--mut)}
+li.sec{font-weight:700;border-bottom:2px solid var(--ink);cursor:default;margin-top:10px}
+.q{min-width:3.2em;color:var(--mut)}
+.h{cursor:grab;color:var(--mut);touch-action:none;padding:0 4px;margin-left:-26px;position:absolute;left:0;width:30px}
+li{position:relative}.x{border:0;color:var(--mut);font-size:1.1em}
+#f{display:flex;gap:8px;margin:10px 0}#f #n{flex:1}#f #q{width:4.2em}
+.mut{color:var(--mut);cursor:default}.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+dialog{border:0;border-left:2px solid var(--margin);border-radius:4px;background:var(--paper);color:var(--ink);font:inherit;padding:22px 22px 18px 26px;width:min(92vw,420px);box-shadow:0 10px 36px #0006}
+dialog::backdrop{background:#0007}
+dialog p{margin:0 0 14px;overflow-wrap:anywhere}dialog input{width:100%}
+dialog .row{justify-content:flex-end;margin:18px 0 0}dialog .ok{border-color:var(--ink);font-weight:700}
+</style>
+</head>
+<body><main id="app"><p>Carregando…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged,linkWithPopup,GoogleAuthProvider,signInWithCredential,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,addDoc,setDoc,getDoc,getDocs,getDocFromServer,updateDoc,deleteDoc,onSnapshot,query,orderBy,serverTimestamp,writeBatch} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {firebaseConfig} from "./firebase-config.js";
+
+const SUG="Arroz,Feijão,Macarrão,Farinha de trigo,Açúcar,Sal,Café,Leite,Leite condensado,Creme de leite,Manteiga,Margarina,Queijo mussarela,Presunto,Iogurte,Requeijão,Ovos,Pão de forma,Pão francês,Biscoito,Bolacha recheada,Cereal,Aveia,Óleo de soja,Azeite,Vinagre,Molho de tomate,Extrato de tomate,Milho verde,Ervilha,Atum,Sardinha,Maionese,Ketchup,Mostarda,Farofa,Tapioca,Fubá,Achocolatado,Suco,Refrigerante,Água mineral,Cerveja,Vinho,Frango,Carne moída,Bife,Linguiça,Salsicha,Bacon,Peixe,Banana,Maçã,Laranja,Limão,Mamão,Melancia,Abacaxi,Uva,Manga,Abacate,Tomate,Cebola,Alho,Batata,Cenoura,Alface,Couve,Repolho,Pepino,Pimentão,Abóbora,Mandioca,Cheiro-verde,Detergente,Sabão em pó,Sabão em barra,Amaciante,Água sanitária,Desinfetante,Esponja,Saco de lixo,Papel toalha,Papel higiênico,Papel alumínio,Guardanapo,Fósforo,Sabonete,Shampoo,Condicionador,Pasta de dente,Escova de dente,Desodorante,Absorvente,Fralda,Ração,Gelo,Carvão".split(",");
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const rid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const store={get(){try{return JSON.parse(localStorage.getItem("lists")||"[]")}catch{return[]}},set(v){try{localStorage.setItem("lists",JSON.stringify(v))}catch{}}};
+const remember=(id,name)=>setDoc(doc(db,"users",uid,"lists",id),{name:String(name).slice(0,80),addedAt:serverTimestamp()}).catch(()=>{});
+const forget=id=>deleteDoc(doc(db,"users",uid,"lists",id)).catch(()=>{});
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb);
+const db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+let uid,unsubs=[];
+const dlg=document.createElement("dialog");document.body.append(dlg);
+function modal(msg,o={}){return new Promise(r=>{
+  dlg.innerHTML=`<p>${esc(msg)}</p>${o.input?`<input id="dv" maxlength="${o.max||80}" autocomplete="off">`:""}<div class="row">${o.cancel?'<button id="dc" type="button">Cancelar</button>':""}<button id="dok" type="button" class="ok">${esc(o.ok||"OK")}</button></div>`;
+  const v=$("#dv");if(v)v.value=o.value||"";
+  const done=x=>{dlg.close();r(x)};
+  $("#dok").onclick=()=>done(v?v.value.trim():true);
+  const c=$("#dc");if(c)c.onclick=()=>done(v?null:false);
+  dlg.oncancel=e=>{e.preventDefault();done(v?null:false)};
+  if(v)v.onkeydown=e=>{if(e.key==="Enter")$("#dok").click()};
+  dlg.showModal();(v||$("#dok")).focus();if(v)v.select();
+})}
+const ask=(m,value,ok,max)=>modal(m,{input:1,value,ok,max,cancel:1});
+const yes=(m,ok)=>modal(m,{cancel:1,ok});
+async function shareLink(url){
+  if(navigator.share){try{await navigator.share({title:"Lista de mercado",url});return}catch(e){if(e.name==="AbortError")return}}
+  if(await ask("Link de convite. Quem tiver o link entra na lista:",url,"Copiar link",400)){
+    try{await navigator.clipboard.writeText(url);await modal("Link copiado!")}catch{}}
+}
+
+onAuthStateChanged(auth,u=>{if(u){uid=u.uid;route()}else signInAnonymously(auth).catch(()=>app.innerHTML="<p>Não foi possível iniciar. Verifique a conexão.</p>")});
+addEventListener("hashchange",()=>uid&&route());
+function route(){unsubs.forEach(f=>f());unsubs=[];const p=location.hash.slice(1).split("/");
+  if(p[1]==="l")return listView(p[2]);if(p[1]==="join")return join(p[2],p[3]);home()}
+const gone=id=>{forget(id);
+  app.innerHTML='<h1>Lista indisponível</h1><p>Ela foi excluída ou você não tem mais acesso.</p><a href="#">Voltar às listas</a>'};
+
+function home(){
+  const u=auth.currentUser;
+  app.innerHTML=`<h1>Minhas listas</h1><ul id="ls"><li class="mut">Carregando…</li></ul><div class="row"><button id="new">+ Nova lista</button></div><div id="acc"></div>`;
+  $("#acc").innerHTML=u.isAnonymous
+    ?'<p class="mut">Sua conta não está protegida: se limpar os dados do navegador ou trocar de celular, você perde as listas que criou.</p><div class="row"><button id="g">Entrar com Google</button></div>'
+    :`<p class="mut">Conta Google: ${esc(u.email||"")}</p><div class="row"><button id="out">Sair</button></div>`;
+  if($("#g"))$("#g").onclick=google;
+  if($("#out"))$("#out").onclick=async()=>{if(await yes("Sair da conta Google? Este aparelho volta a uma conta anônima nova, sem suas listas até você entrar de novo.","Sair"))signOut(auth)};
+  // migra listas guardadas só no aparelho (versão anterior)
+  const old=store.get();if(old.length){old.forEach(l=>remember(l.id,l.name));store.set([])}
+  let checked=false;
+  unsubs.push(onSnapshot(query(collection(db,"users",uid,"lists"),orderBy("addedAt","desc")),s=>{
+    const ls=s.docs.map(d=>({id:d.id,name:d.data().name}));
+    $("#ls").innerHTML=ls.map(l=>`<li><a href="#/l/${esc(l.id)}">${esc(l.name)}</a></li>`).join("")||'<li class="mut">Nenhuma lista ainda.</li>';
+    if(!checked){checked=true;ls.forEach(check)}
+  }));
+  $("#new").onclick=async()=>{const name=await ask("Nome da lista:","Mercado","Criar");if(!name)return;
+    const r=await addDoc(collection(db,"lists"),{name:name.slice(0,80),ownerUid:uid,createdAt:serverTimestamp()});
+    remember(r.id,name);location.hash="#/l/"+r.id};
+}
+// remove do índice listas excluídas ou sem acesso
+async function check(l){try{if(!(await getDocFromServer(doc(db,"lists",l.id))).exists())throw{code:"not-found"}}
+  catch(e){if(e.code==="permission-denied"||e.code==="not-found")forget(l.id)}}
+// vincula a conta anônima ao Google (mantém o mesmo ID e todas as listas)
+async function google(){
+  try{await linkWithPopup(auth.currentUser,new GoogleAuthProvider());route()}
+  catch(e){
+    if(e.code==="auth/credential-already-in-use"){
+      if(await yes("Essa conta Google já tem listas em outro aparelho. Entrar nela? Listas criadas só neste aparelho, sem login, não serão levadas.","Entrar"))
+        try{await signInWithCredential(auth,GoogleAuthProvider.credentialFromError(e))}catch{await modal("Não foi possível entrar. Tente de novo.")}
+    }else if(!["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(e.code))await modal("Não foi possível entrar com Google. Tente de novo.");
+  }
+}
+
+async function join(id,token){
+  app.innerHTML="<p>Entrando na lista…</p>";
+  try{
+    let l;try{l=await getDoc(doc(db,"lists",id))}catch{}
+    if(!l?.exists()){
+      const name=(await ask("Seu nome (os outros vão ver):","","Entrar"))||"Convidado";
+      await setDoc(doc(db,"lists",id,"members",uid),{name:name.slice(0,40),token,joinedAt:serverTimestamp()});
+      l=await getDoc(doc(db,"lists",id));
+    }
+    remember(id,l.data().name);location.hash="#/l/"+id;
+  }catch{app.innerHTML='<p>Convite inválido ou revogado.</p><a href="#">Voltar</a>'}
+}
+
+function listView(id){
+  const lref=doc(db,"lists",id),items=collection(lref,"items");
+  app.innerHTML=`<a href="#">← Listas</a><h1 id="t"></h1>
+  <form id="f"><input id="q" placeholder="Qtd" maxlength="20" aria-label="Quantidade"><input id="n" list="sg" placeholder="Item…" maxlength="100" required autocomplete="off" aria-label="Item"><button>+</button></form>
+  <datalist id="sg"></datalist><ul id="ul"></ul>
+  <div class="row"><button id="sec">+ Seção</button><button id="clr">Limpar riscados</button></div><div id="own"></div>`;
+  let data=[],isOwner=false,ownOn=false;
+  const denied=()=>gone(id);
+  const nextOrder=()=>data.length?data[data.length-1].order+1:0;
+
+  unsubs.push(onSnapshot(lref,s=>{
+    if(!s.exists())return s.metadata.fromCache?0:denied();
+    const d=s.data();$("#t").textContent=d.name;isOwner=d.ownerUid===uid;
+    if(!ownOn){ownOn=true;remember(id,d.name);own()}
+  },denied));
+
+  unsubs.push(onSnapshot(query(items,orderBy("order")),s=>{
+    data=s.docs.map(d=>({id:d.id,...d.data()}));
+    $("#ul").innerHTML=data.map(i=>i.section
+      ?`<li class="sec" data-id="${i.id}"><span class="h">⠿</span><span class="n">${esc(i.name)}</span><button class="x" aria-label="Apagar">×</button></li>`
+      :`<li class="${i.done?"done":""}" data-id="${i.id}"><span class="h">⠿</span><span class="q">${esc(i.qty)}</span><span class="n">${esc(i.name)}</span><button class="x" aria-label="Apagar">×</button></li>`).join("")
+      ||'<li class="mut">Lista vazia. Adicione o primeiro item.</li>';
+    $("#sg").innerHTML=[...new Set([...SUG,...data.filter(i=>!i.section).map(i=>i.name)])].map(v=>`<option value="${esc(v)}">`).join("");
+  },denied));
+
+  $("#ul").onclick=e=>{const li=e.target.closest("li[data-id]");if(!li)return;const i=data.find(x=>x.id===li.dataset.id);if(!i)return;
+    if(e.target.classList.contains("x"))return deleteDoc(doc(items,i.id));
+    if(e.target.classList.contains("h")||i.section)return;
+    updateDoc(doc(items,i.id),{done:!i.done})};
+
+  Sortable.create($("#ul"),{handle:".h",animation:150,onEnd:e=>{
+    const ids=[...$("#ul").children].map(l=>l.dataset.id),by=Object.fromEntries(data.map(i=>[i.id,i]));
+    const a=by[ids[e.newIndex-1]]?.order,b=by[ids[e.newIndex+1]]?.order;
+    const o=a==null?(b==null?0:b-1):b==null?a+1:(a+b)/2;
+    updateDoc(doc(items,ids[e.newIndex]),{order:o})}});
+
+  $("#f").onsubmit=e=>{e.preventDefault();const n=$("#n").value.trim();if(!n)return;
+    addDoc(items,{name:n,qty:$("#q").value.trim()||"1",done:false,order:nextOrder()});
+    $("#n").value="";$("#q").value="";$("#n").focus()};
+  $("#sec").onclick=async()=>{const n=await ask("Nome da seção (ex.: Hortifruti):","","Adicionar");if(n)addDoc(items,{name:n.slice(0,100),qty:"",done:false,order:nextOrder(),section:true})};
+  $("#clr").onclick=async()=>{const d=data.filter(i=>i.done&&!i.section);if(!d.length||!await yes("Apagar os itens riscados?","Apagar"))return;
+    const b=writeBatch(db);d.forEach(i=>b.delete(doc(items,i.id)));b.commit()};
+
+  async function invite(force){
+    const old=await getDocs(collection(lref,"invites"));
+    if(!force&&old.size)return old.docs[0].id;
+    await Promise.all(old.docs.map(d=>deleteDoc(d.ref)));
+    const t=rid();await setDoc(doc(lref,"invites",t),{createdAt:serverTimestamp()});return t}
+
+  function own(){
+    const box=$("#own");
+    if(!isOwner){box.innerHTML='<div class="row"><button id="leave">Sair da lista</button></div>';
+      $("#leave").onclick=async()=>{if(!await yes("Sair desta lista?","Sair"))return;await deleteDoc(doc(lref,"members",uid));forget(id);location.hash="#"};return}
+    box.innerHTML='<h3>Colaboradores</h3><ul id="ms"></ul><div class="row"><button id="inv">Convidar (copiar link)</button><button id="del">Excluir lista</button></div>';
+    unsubs.push(onSnapshot(collection(lref,"members"),s=>{
+      $("#ms").innerHTML=s.docs.map(d=>`<li class="mut"><span class="n">${esc(d.data().name)}</span><button data-u="${d.id}">Remover</button></li>`).join("")||'<li class="mut">Ninguém ainda.</li>'}));
+    $("#ms").onclick=async e=>{const u=e.target.dataset.u;
+      if(u&&await yes("Remover este colaborador? Os links de convite antigos deixam de valer.","Remover")){await deleteDoc(doc(lref,"members",u));await invite(true)}};
+    $("#inv").onclick=async()=>shareLink(`${location.origin}${location.pathname}#/join/${id}/${await invite(false)}`);
+    $("#del").onclick=async()=>{if(!await yes("Excluir a lista para todos? Isso não pode ser desfeito.","Excluir"))return;
+      for(const c of["items","members","invites"]){const s=await getDocs(collection(lref,c));await Promise.all(s.docs.map(d=>deleteDoc(d.ref)))}
+      await deleteDoc(lref);forget(id);location.hash="#"};
+  }
+}
+</script>
+</body>
+</html>
