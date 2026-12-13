@@ -2,19 +2,27 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Lista de Mercado</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#fbfcfe" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b2230" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vilista">
 <style>
 :root{--paper:#fbfcfe;--ink:#1f3a6b;--rule:#c9d8ee;--margin:#e08a8a;--mut:#7f8fa8;--bg:#e9edf3}
 @media(prefers-color-scheme:dark){:root{--paper:#1b2230;--ink:#dbe6ff;--rule:#2c3a52;--margin:#8a4a55;--mut:#7f8fa8;--bg:#10141c}}
+:root{color-scheme:light dark}html{background:var(--bg)}
+@media(max-width:600px){html,body{background:var(--paper)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.45 "Segoe Print","Bradley Hand","Comic Sans MS",cursive,system-ui}
-main{max-width:560px;min-height:100vh;margin:0 auto;padding:18px 16px 40px 56px;background:var(--paper);border-left:2px solid var(--margin);box-shadow:0 0 24px #0002;position:relative}
+main{max-width:560px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px max(40px,env(safe-area-inset-bottom)) 56px;background:var(--paper);border-left:2px solid var(--margin);box-shadow:0 0 24px #0002;position:relative}
 h1{font-size:1.6rem;margin:.2em 0 .4em}
 h3{margin:1.4em 0 .3em}
 a{color:inherit}
 button{font:inherit;font-size:.8em;color:inherit;background:none;border:1px solid var(--rule);border-radius:6px;padding:4px 10px;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}input:focus,select:focus{outline:0;border-bottom-color:var(--ink)}
 input{font:inherit;color:inherit;background:transparent;border:0;border-bottom:2px solid var(--rule);padding:4px 2px;min-width:0}
 ul{list-style:none;margin:0;padding:0}
 li{display:flex;gap:10px;align-items:center;min-height:46px;border-bottom:1px solid var(--rule);cursor:pointer}
@@ -30,6 +38,14 @@ dialog{border:0;border-left:2px solid var(--margin);border-radius:4px;background
 dialog::backdrop{background:#0007}
 dialog p{margin:0 0 14px;overflow-wrap:anywhere}dialog input{width:100%}
 dialog .row{justify-content:flex-end;margin:18px 0 0}dialog .ok{border-color:var(--ink);font-weight:700}
+select{font:inherit;color:inherit;background:transparent;border:0;border-bottom:2px solid var(--rule);padding:4px 2px;min-width:0}
+select option{background:var(--paper);color:var(--ink)}
+.top{display:flex;justify-content:space-between;align-items:center}
+.h,.x{display:none}.edit .h{display:block}.edit .x{display:inline-block}
+.edit li:not(.mut) .n,.edit li .q{text-decoration:underline dotted var(--mut)}
+#f{flex-wrap:wrap}#s{flex-basis:100%}
+#ls li{padding:0}#ls a{display:block;flex:1;padding:12px 0;text-decoration:none}
+button:disabled{opacity:.4;cursor:default}
 </style>
 </head>
 <body><main id="app"><p>Carregando…</p></main>
@@ -49,7 +65,8 @@ const remember=(id,name)=>setDoc(doc(db,"users",uid,"lists",id),{name:String(nam
 const forget=id=>deleteDoc(doc(db,"users",uid,"lists",id)).catch(()=>{});
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb);
 const db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
-let uid,unsubs=[];
+let uid,unsubs=[],ip;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();ip=e;const b=$("#inst");if(b)b.hidden=false});
 const dlg=document.createElement("dialog");document.body.append(dlg);
 function modal(msg,o={}){return new Promise(r=>{
   dlg.innerHTML=`<p>${esc(msg)}</p>${o.input?`<input id="dv" maxlength="${o.max||80}" autocomplete="off">`:""}<div class="row">${o.cancel?'<button id="dc" type="button">Cancelar</button>':""}<button id="dok" type="button" class="ok">${esc(o.ok||"OK")}</button></div>`;
@@ -78,11 +95,13 @@ const gone=id=>{forget(id);
 
 function home(){
   const u=auth.currentUser;
-  app.innerHTML=`<h1>Minhas listas</h1><ul id="ls"><li class="mut">Carregando…</li></ul><div class="row"><button id="new">+ Nova lista</button></div><div id="acc"></div>`;
+  app.innerHTML=`<h1>Minhas listas</h1><ul id="ls"><li class="mut">Carregando…</li></ul><div class="row"><button id="new">+ Nova lista</button><button id="inst" hidden>⬇ Instalar app</button></div><p id="ios" class="mut" hidden>No iPhone: toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p><div id="acc"></div>`;
   $("#acc").innerHTML=u.isAnonymous
     ?'<p class="mut">Sua conta não está protegida: se limpar os dados do navegador ou trocar de celular, você perde as listas que criou.</p><div class="row"><button id="g">Entrar com Google</button></div>'
     :`<p class="mut">Conta Google: ${esc(u.email||"")}</p><div class="row"><button id="out">Sair</button></div>`;
   if($("#g"))$("#g").onclick=google;
+  const ib=$("#inst");ib.hidden=!ip;ib.onclick=async()=>{ip.prompt();await ip.userChoice;ip=null;ib.hidden=true};
+  $("#ios").hidden=!(/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone);
   if($("#out"))$("#out").onclick=async()=>{if(await yes("Sair da conta Google? Este aparelho volta a uma conta anônima nova, sem suas listas até você entrar de novo.","Sair"))signOut(auth)};
   // migra listas guardadas só no aparelho (versão anterior)
   const old=store.get();if(old.length){old.forEach(l=>remember(l.id,l.name));store.set([])}
@@ -125,13 +144,31 @@ async function join(id,token){
 
 function listView(id){
   const lref=doc(db,"lists",id),items=collection(lref,"items");
-  app.innerHTML=`<a href="#">← Listas</a><h1 id="t"></h1>
-  <form id="f"><input id="q" placeholder="Qtd" maxlength="20" aria-label="Quantidade"><input id="n" list="sg" placeholder="Item…" maxlength="100" required autocomplete="off" aria-label="Item"><button>+</button></form>
+  app.innerHTML=`<div class="top"><a href="#">← Listas</a><button id="ed">✎ Editar</button></div><h1 id="t"></h1>
+  <form id="f"><input id="q" placeholder="Qtd" maxlength="20" aria-label="Quantidade"><input id="n" list="sg" placeholder="Item…" maxlength="100" required autocomplete="off" aria-label="Item"><button>+</button><select id="s" aria-label="Seção" hidden></select></form>
   <datalist id="sg"></datalist><ul id="ul"></ul>
-  <div class="row"><button id="sec">+ Seção</button><button id="clr">Limpar riscados</button></div><div id="own"></div>`;
-  let data=[],isOwner=false,ownOn=false;
+  <div class="row"><button id="sec">+ Seção</button><button id="unc">↺ Desmarcar riscados</button><button id="clr">🗑 Apagar riscados</button></div><div id="own"></div>`;
+  let data=[],isOwner=false,ownOn=false,editing=false,pick=null;
   const denied=()=>gone(id);
   const nextOrder=()=>data.length?data[data.length-1].order+1:0;
+  // posição para inserir no fim da seção sid ("" = itens sem seção, no topo)
+  const orderIn=sid=>{const k=sid?data.findIndex(x=>x.id===sid):-1;let j=k+1;while(j<data.length&&!data[j].section)j++;
+    const lo=j-1>=0?data[j-1].order:null,hi=j<data.length?data[j].order:null;
+    return hi==null?(lo==null?0:lo+1):(lo==null?hi-1:(lo+hi)/2)};
+  const grp=hid=>{const k=data.findIndex(x=>x.id===hid);let j=k+1;while(j<data.length&&!data[j].section)j++;return data.slice(k+1,j).map(x=>x.id)};
+
+  const paint=()=>{
+    $("#ul").innerHTML=data.map(i=>i.section
+      ?`<li class="sec" data-id="${i.id}"><span class="h">⠿</span><span class="n">${esc(i.name)}</span><button class="x" aria-label="Apagar seção">×</button></li>`
+      :`<li class="${i.done?"done":""}" data-id="${i.id}"><span class="h">⠿</span><span class="q">${esc(i.qty)}</span><span class="n">${esc(i.name)}</span><button class="x" aria-label="Apagar item">×</button></li>`).join("")
+      ||'<li class="mut">Lista vazia. Adicione o primeiro item.</li>';
+    const secs=data.filter(i=>i.section),nd=data.filter(i=>i.done&&!i.section).length,sel=$("#s");
+    if(pick==null||(pick&&!secs.some(x=>x.id===pick)))pick=secs.length?secs[secs.length-1].id:"";
+    sel.hidden=!secs.length;
+    sel.innerHTML='<option value="">Sem seção</option>'+secs.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");sel.value=pick;
+    $("#unc").disabled=$("#clr").disabled=!nd;
+    $("#unc").textContent=`↺ Desmarcar riscados (${nd})`;$("#clr").textContent=`🗑 Apagar riscados (${nd})`;
+  };
 
   unsubs.push(onSnapshot(lref,s=>{
     if(!s.exists())return s.metadata.fromCache?0:denied();
@@ -140,30 +177,47 @@ function listView(id){
   },denied));
 
   unsubs.push(onSnapshot(query(items,orderBy("order")),s=>{
-    data=s.docs.map(d=>({id:d.id,...d.data()}));
-    $("#ul").innerHTML=data.map(i=>i.section
-      ?`<li class="sec" data-id="${i.id}"><span class="h">⠿</span><span class="n">${esc(i.name)}</span><button class="x" aria-label="Apagar">×</button></li>`
-      :`<li class="${i.done?"done":""}" data-id="${i.id}"><span class="h">⠿</span><span class="q">${esc(i.qty)}</span><span class="n">${esc(i.name)}</span><button class="x" aria-label="Apagar">×</button></li>`).join("")
-      ||'<li class="mut">Lista vazia. Adicione o primeiro item.</li>';
+    data=s.docs.map(d=>({id:d.id,...d.data()}));paint();
     $("#sg").innerHTML=[...new Set([...SUG,...data.filter(i=>!i.section).map(i=>i.name)])].map(v=>`<option value="${esc(v)}">`).join("");
   },denied));
 
-  $("#ul").onclick=e=>{const li=e.target.closest("li[data-id]");if(!li)return;const i=data.find(x=>x.id===li.dataset.id);if(!i)return;
-    if(e.target.classList.contains("x"))return deleteDoc(doc(items,i.id));
-    if(e.target.classList.contains("h")||i.section)return;
-    updateDoc(doc(items,i.id),{done:!i.done})};
+  $("#s").onchange=e=>pick=e.target.value;
 
-  Sortable.create($("#ul"),{handle:".h",animation:150,onEnd:e=>{
-    const ids=[...$("#ul").children].map(l=>l.dataset.id),by=Object.fromEntries(data.map(i=>[i.id,i]));
-    const a=by[ids[e.newIndex-1]]?.order,b=by[ids[e.newIndex+1]]?.order;
-    const o=a==null?(b==null?0:b-1):b==null?a+1:(a+b)/2;
-    updateDoc(doc(items,ids[e.newIndex]),{order:o})}});
+  // modo edição: só nele aparecem arrastar, apagar e editar (evita toques acidentais ao rolar)
+  const srt=Sortable.create($("#ul"),{handle:".h",animation:150,delay:120,delayOnTouchOnly:true,touchStartThreshold:5,disabled:true,
+    onStart:e=>{if(data.find(x=>x.id===e.item.dataset.id)?.section)grp(e.item.dataset.id).forEach(g=>{const l=$(`li[data-id="${g}"]`);if(l)l.style.display="none"})},
+    onEnd:e=>{
+      const by=Object.fromEntries(data.map(i=>[i.id,i])),hid=e.item.dataset.id,ids=[...$("#ul").children].map(l=>l.dataset.id).filter(Boolean);
+      if(by[hid]?.section){ // seção leva os itens dela junto
+        const g=grp(hid),gs=new Set(g),old=data.map(i=>i.id).filter(x=>!gs.has(x)),rest=ids.filter(x=>!gs.has(x));
+        let p=rest.indexOf(hid);const down=p>old.indexOf(hid);rest.splice(p,1);
+        if(p>0&&p<rest.length&&!by[rest[p]].section){ // caiu no meio de outra seção: encaixa na borda
+          if(down)while(p<rest.length&&!by[rest[p]].section)p++;
+          else while(p>0&&!by[rest[p]].section)p--}
+        rest.splice(p,0,hid,...g);
+        const b=writeBatch(db);rest.forEach((x,k)=>{if(by[x].order!==k)b.update(doc(items,x),{order:k})});b.commit();
+      }else{
+        const n=ids.indexOf(hid),a=by[ids[n-1]]?.order,c=by[ids[n+1]]?.order;
+        updateDoc(doc(items,hid),{order:a==null?(c==null?0:c-1):c==null?a+1:(a+c)/2});
+      }
+      paint()}});
+  $("#ed").onclick=()=>{editing=!editing;$("#ul").classList.toggle("edit",editing);$("#ed").textContent=editing?"✓ Pronto":"✎ Editar";srt.option("disabled",!editing)};
+
+  $("#ul").onclick=async e=>{const li=e.target.closest("li[data-id]");if(!li)return;const i=data.find(x=>x.id===li.dataset.id);if(!i)return;
+    const t=e.target.classList,r=doc(items,i.id);
+    if(!editing){if(!i.section)updateDoc(r,{done:!i.done});return}
+    if(t.contains("x")){if(i.section&&!await yes("Apagar a seção? Os itens dela continuam na lista.","Apagar"))return;return deleteDoc(r)}
+    if(t.contains("q")){const v=await ask("Quantidade:",i.qty,"Salvar",20);if(v)updateDoc(r,{qty:v});return}
+    if(t.contains("n")){const v=await ask(i.section?"Nome da seção:":"Nome do item:",i.name,"Salvar",100);if(v)updateDoc(r,{name:v})}};
 
   $("#f").onsubmit=e=>{e.preventDefault();const n=$("#n").value.trim();if(!n)return;
-    addDoc(items,{name:n,qty:$("#q").value.trim()||"1",done:false,order:nextOrder()});
+    addDoc(items,{name:n,qty:$("#q").value.trim()||"1",done:false,order:orderIn(pick)});
     $("#n").value="";$("#q").value="";$("#n").focus()};
-  $("#sec").onclick=async()=>{const n=await ask("Nome da seção (ex.: Hortifruti):","","Adicionar");if(n)addDoc(items,{name:n.slice(0,100),qty:"",done:false,order:nextOrder(),section:true})};
-  $("#clr").onclick=async()=>{const d=data.filter(i=>i.done&&!i.section);if(!d.length||!await yes("Apagar os itens riscados?","Apagar"))return;
+  $("#sec").onclick=async()=>{const n=await ask("Nome da seção (ex.: Hortifruti):","","Adicionar");if(!n)return;
+    const r=doc(items);pick=r.id;setDoc(r,{name:n.slice(0,100),qty:"",done:false,order:nextOrder(),section:true})};
+  $("#unc").onclick=()=>{const b=writeBatch(db);data.filter(i=>i.done&&!i.section).forEach(i=>b.update(doc(items,i.id),{done:false}));b.commit()};
+  $("#clr").onclick=async()=>{const d=data.filter(i=>i.done&&!i.section);
+    if(!d.length||!await yes(`Apagar ${d.length} item(ns) riscado(s)? Eles saem da lista para todos. Para só reutilizar a lista, use “Desmarcar riscados”.`,"Apagar"))return;
     const b=writeBatch(db);d.forEach(i=>b.delete(doc(items,i.id)));b.commit()};
 
   async function invite(force){
@@ -187,6 +241,7 @@ function listView(id){
       await deleteDoc(lref);forget(id);location.hash="#"};
   }
 }
+if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>
 </body>
 </html>

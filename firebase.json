@@ -1,4 +1,8 @@
 {
   "firestore": { "rules": "firestore.rules" },
-  "hosting": { "public": "public", "ignore": ["firebase.json", "**/.*"] }
+  "hosting": {
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*", "**/firebase-config.example.js"],
+    "headers": [{ "source": "**/*.@(html|js|webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+  }
 }
